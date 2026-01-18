@@ -148,6 +148,48 @@
     .btn-all-90 { background: #9b59b6; color: white; }
     .btn-all-180 { background: #00d4ff; color: black; }
     .btn-scan { background: #27ae60; color: white; }
+    .finger-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+    }
+    .finger-actions {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .finger-actions button {
+      flex: 1;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      font-size: 1em;
+      cursor: pointer;
+    }
+    .btn-grip-open { background: #00d4ff; color: #000; }
+    .btn-grip-close { background: #e94560; color: #fff; }
+    .finger-card {
+      background: #0f1f3a;
+      border: 1px solid #1f4068;
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .finger-card h4 {
+      margin: 0 0 8px 0;
+      color: #00d4ff;
+      font-size: 1em;
+    }
+    .finger-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .finger-row input[type="range"] {
+      flex: 1;
+    }
+    .finger-row .value-box {
+      min-width: 60px;
+    }
     .id-changer {
       background: linear-gradient(135deg, #2d1b4e, #1a3a5c);
       border-radius: 15px;
@@ -252,6 +294,44 @@
       </div>
     </div>
 
+    <div class="controls-section">
+      <div class="section-title">✋ Finger Controls</div>
+      <div class="finger-actions">
+        <button class="btn-grip-open" onclick="setGripOpen()">Open Grip</button>
+        <button class="btn-grip-close" onclick="setGripClose()">Close Grip</button>
+      </div>
+      <div class="finger-grid">
+        <div class="finger-card">
+          <h4>Finger 1 (Servos 1 & 2)</h4>
+          <div class="finger-row">
+            <input type="range" id="finger1" min="0" max="180" value="0" oninput="handleFingerInput(1, this.value)">
+            <div class="value-box" id="fingerVal1">0°</div>
+          </div>
+        </div>
+        <div class="finger-card">
+          <h4>Finger 2 (Servos 3 & 4)</h4>
+          <div class="finger-row">
+            <input type="range" id="finger2" min="0" max="180" value="0" oninput="handleFingerInput(2, this.value)">
+            <div class="value-box" id="fingerVal2">0°</div>
+          </div>
+        </div>
+        <div class="finger-card">
+          <h4>Finger 3 (Servos 5 & 6)</h4>
+          <div class="finger-row">
+            <input type="range" id="finger3" min="0" max="180" value="0" oninput="handleFingerInput(3, this.value)">
+            <div class="value-box" id="fingerVal3">0°</div>
+          </div>
+        </div>
+        <div class="finger-card">
+          <h4>Finger 4 (Servos 7 & 8)</h4>
+          <div class="finger-row">
+            <input type="range" id="finger4" min="0" max="180" value="0" oninput="handleFingerInput(4, this.value)">
+            <div class="value-box" id="fingerVal4">0°</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="servo-grid" id="servoGrid">
       <!-- Servo cards will be generated here -->
     </div>
@@ -262,6 +342,13 @@
   <script>
     const NUM_SERVOS = 8;
     const STORAGE_KEY = 'servoState';
+    const MAX_FINGER_POS = Math.round(1023 * 180 / 300); // 180° range on 300° servo
+    const fingerPairs = [
+      [1, 2], // Finger 1: odd up, even down
+      [3, 4], // Finger 2
+      [5, 6], // Finger 3
+      [7, 8], // Finger 4
+    ];
     let port = null;
     let reader = null;
     let writer = null;
@@ -345,6 +432,42 @@
       } catch (err) {
         console.warn('State hydrate failed', err);
       }
+    }
+    
+    function handleFingerInput(fingerIdx, deg) {
+      const fingerVal = document.getElementById(`fingerVal${fingerIdx}`);
+      if (fingerVal) fingerVal.textContent = `${deg}°`;
+      
+      const pair = fingerPairs[fingerIdx - 1];
+      const degree = parseInt(deg, 10) || 0;
+      const pos = Math.round((degree / 180) * MAX_FINGER_POS);
+      const inversePos = MAX_FINGER_POS - pos;
+      
+      if (pair && pair.length === 2) {
+        const [oddId, evenId] = pair;
+        setServo(oddId, pos);         // odd: 0 -> max
+        setServo(evenId, inversePos); // even: max -> 0
+      }
+    }
+    
+    function setFinger(fingerIdx, deg) {
+      const slider = document.getElementById(`finger${fingerIdx}`);
+      if (slider) slider.value = deg;
+      handleFingerInput(fingerIdx, deg);
+    }
+    
+    function setGripOpen() {
+      setFinger(1, 180);
+      setFinger(2, 180);
+      setFinger(3, 180);
+      setFinger(4, 0);
+    }
+    
+    function setGripClose() {
+      setFinger(1, 0);
+      setFinger(2, 0);
+      setFinger(3, 0);
+      setFinger(4, 180);
     }
     
     function log(msg) {
