@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>8-Servo Control</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    * { box-sizing: border-box; font-family: Arial, sans-serif; }
+    body { 
+      background: #1a1a2e; 
+      color: #eee; 
+      padding: 20px; 
+      max-width: 800px; 
+      margin: 0 auto; 
+    }
+    h1 { text-align: center; color: #00d4ff; }
+    .connect-btn {
+      display: block;
+      width: 100%;
+      padding: 15px;
+      font-size: 1.2em;
+      background: #00d4ff;
+      color: #000;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      margin-bottom: 20px;
+    }
+    .connect-btn:hover { background: #00b8e6; }
+    .connect-btn.connected { background: #00ff88; }
+    .servo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 15px;
+    }
+    .servo-card {
+      background: #16213e;
+      border-radius: 15px;
+      padding: 15px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .servo-card.offline {
+      border: 1px dashed rgba(255, 255, 255, 0.3);
+    }
+    .servo-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .servo-title {
+      font-size: 1.1em;
+      color: #00d4ff;
+    }
+    .servo-status {
+      font-size: 0.8em;
+      padding: 3px 8px;
+      border-radius: 10px;
+    }
+    .status-online { background: #00ff88; color: #000; }
+    .status-offline { background: #ff4444; color: #fff; }
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 10px 0;
+    }
+    input[type="range"] {
+      flex: 1;
+      height: 20px;
+      -webkit-appearance: none;
+      appearance: none;
+      background: #0f3460;
+      border-radius: 10px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      background: #00d4ff;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+    .value-box {
+      min-width: 50px;
+      text-align: center;
+      font-size: 0.9em;
+      background: #0f3460;
+      padding: 5px;
+      border-radius: 5px;
+    }
+    .encoder-info {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85em;
+      color: #888;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #0f3460;
+    }
+    .encoder-value { color: #00ff88; font-weight: bold; }
+    .angle-value { color: #ffaa00; }
+    .btn-row {
+      display: flex;
+      gap: 5px;
+      margin-top: 10px;
+    }
+    .btn-row button {
+      flex: 1;
+      padding: 8px;
+      border: none;
+      border-radius: 5px;
+      font-size: 0.85em;
+      cursor: pointer;
+    }
+    .btn-0 { background: #e94560; color: white; }
+    .btn-90 { background: #0f3460; color: white; }
+    .btn-180 { background: #00d4ff; color: black; }
+    .controls-section {
+      background: linear-gradient(135deg, #16213e, #1a3a5c);
+      border-radius: 15px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .section-title {
+      font-size: 1.2em;
+      color: #00d4ff;
+      margin-bottom: 15px;
+    }
+    .master-controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .master-controls button {
+      flex: 1;
+      min-width: 120px;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      font-size: 1em;
+      cursor: pointer;
+    }
+    .btn-all-0 { background: #e94560; color: white; }
+    .btn-all-90 { background: #9b59b6; color: white; }
+    .btn-all-180 { background: #00d4ff; color: black; }
+    .btn-scan { background: #27ae60; color: white; }
+    .id-changer {
+      background: linear-gradient(135deg, #2d1b4e, #1a3a5c);
+      border-radius: 15px;
+      padding: 20px;
+      margin-bottom: 20px;
+      border: 2px solid #9b59b6;
+    }
+    .id-changer-title {
+      font-size: 1.2em;
+      color: #e74c3c;
+      margin-bottom: 10px;
+    }
+    .id-changer-warning {
+      background: #3d0a0a;
+      color: #ff6b6b;
+      padding: 10px;
+      border-radius: 8px;
+      margin-bottom: 15px;
+      font-size: 0.9em;
+    }
+    .id-inputs {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .id-inputs input {
+      width: 60px;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      background: #0f3460;
+      color: #fff;
+      font-size: 1.1em;
+      text-align: center;
+    }
+    .id-inputs label {
+      color: #888;
+    }
+    .btn-change-id {
+      background: #e74c3c;
+      color: white;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 1em;
+    }
+    .log {
+      background: #0a0a15;
+      border-radius: 8px;
+      padding: 10px;
+      margin-top: 20px;
+      max-height: 120px;
+      overflow-y: auto;
+      font-family: monospace;
+      font-size: 0.8em;
+      color: #888;
+    }
+    .hidden { display: none; }
+    .detected-count {
+      text-align: center;
+      margin: 15px 0;
+      font-size: 1.1em;
+    }
+    .detected-count span { color: #00ff88; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>🦾 8-Servo Control</h1>
+  
+  <button id="connectBtn" class="connect-btn" onclick="toggleConnection()">
+    🔌 Connect to ESP32
+  </button>
+  
+  <div id="controls" class="hidden">
+    <div class="detected-count">
+      Detected: <span id="detectedCount">0</span> / 8 servos
+    </div>
+
+    <div class="id-changer">
+      <div class="id-changer-title">🔧 Change Servo ID</div>
+      <div class="id-changer-warning">
+        ⚠️ IMPORTANT: Disconnect ALL servos except ONE before changing ID!
+      </div>
+      <div class="id-inputs">
+        <label>Current ID:</label>
+        <input type="number" id="oldId" value="1" min="1" max="254">
+        <label>→ New ID:</label>
+        <input type="number" id="newId" value="3" min="1" max="8">
+        <button class="btn-change-id" onclick="changeServoId()">Change ID</button>
+      </div>
+    </div>
+
+    <div class="controls-section">
+      <div class="section-title">🎮 Master Controls</div>
+      <div class="master-controls">
+        <button class="btn-all-0" onclick="setAllServos(0)">All → 0°</button>
+        <button class="btn-all-90" onclick="setAllServos(307)">All → 90°</button>
+        <button class="btn-all-180" onclick="setAllServos(614)">All → 180°</button>
+        <button class="btn-scan" onclick="rescanServos()">🔍 Rescan</button>
+      </div>
+    </div>
+
+    <div class="servo-grid" id="servoGrid">
+      <!-- Servo cards will be generated here -->
+    </div>
+  </div>
+  
+  <div class="log" id="log"></div>
+
+  <script>
+    const NUM_SERVOS = 8;
+    const STORAGE_KEY = 'servoState';
+    let port = null;
+    let reader = null;
+    let writer = null;
+    let connected = false;
+    let servoOnline = new Array(NUM_SERVOS + 1).fill(false);
+    
+    // Generate servo cards
+    function generateServoCards() {
+      const grid = document.getElementById('servoGrid');
+      grid.innerHTML = '';
+      
+      for (let i = 1; i <= NUM_SERVOS; i++) {
+        const card = document.createElement('div');
+        card.className = 'servo-card offline';
+        card.id = `card${i}`;
+        card.innerHTML = `
+          <div class="servo-header">
+            <div class="servo-title">Servo ${i}</div>
+            <div class="servo-status status-offline" id="status${i}">Offline</div>
+          </div>
+          <div class="slider-row">
+            <input type="range" id="slider${i}" min="0" max="1023" value="512" 
+                   oninput="sendServo(${i}, this.value)">
+            <div class="value-box" id="target${i}">512</div>
+          </div>
+          <div class="encoder-info">
+            <div>Encoder: <span class="encoder-value" id="enc${i}">--</span></div>
+            <div>Angle: <span class="angle-value" id="deg${i}">--°</span></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn-0" onclick="setServo(${i}, 0)">0°</button>
+            <button class="btn-90" onclick="setServo(${i}, 307)">90°</button>
+            <button class="btn-180" onclick="setServo(${i}, 614)">180°</button>
+          </div>
+        `;
+        grid.appendChild(card);
+      }
+    }
+    
+    function saveServoState() {
+      try {
+        const state = { servos: {} };
+        for (let i = 1; i <= NUM_SERVOS; i++) {
+          const slider = document.getElementById(`slider${i}`);
+          state.servos[i] = {
+            online: !!servoOnline[i],
+            value: slider ? parseInt(slider.value, 10) : 512
+          };
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.warn('State save failed', err);
+      }
+    }
+
+    function applyStoredServoState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (!saved || !saved.servos) return;
+
+        for (let i = 1; i <= NUM_SERVOS; i++) {
+          const entry = saved.servos[i];
+          if (!entry) continue;
+
+          const slider = document.getElementById(`slider${i}`);
+          const target = document.getElementById(`target${i}`);
+          const value = typeof entry.value === 'number' ? entry.value : (slider ? parseInt(slider.value, 10) : 512);
+
+          if (slider) slider.value = value;
+          if (target) target.textContent = value;
+          if (entry.online) {
+            updateServoStatus(i, true);
+          }
+          if (!entry.online && slider && target) {
+            // ensure slider text stays in sync even when offline
+            target.textContent = value;
+          }
+        }
+      } catch (err) {
+        console.warn('State hydrate failed', err);
+      }
+    }
+    
+    function log(msg) {
+      const logDiv = document.getElementById('log');
+      const time = new Date().toLocaleTimeString();
+      logDiv.innerHTML += `[${time}] ${msg}<br>`;
+      logDiv.scrollTop = logDiv.scrollHeight;
+    }
+    
+    function updateServoStatus(id, online) {
+      servoOnline[id] = online;
+      const card = document.getElementById(`card${id}`);
+      const status = document.getElementById(`status${id}`);
+      
+      if (online) {
+        card.classList.remove('offline');
+        status.className = 'servo-status status-online';
+        status.textContent = 'Online';
+      } else {
+        card.classList.add('offline');
+        status.className = 'servo-status status-offline';
+        status.textContent = 'Offline';
+      }
+      
+      // Update count
+      const count = servoOnline.filter(x => x).length;
+      document.getElementById('detectedCount').textContent = count;
+      saveServoState();
+    }
+    
+    async function toggleConnection() {
+      if (connected) {
+        await disconnect();
+      } else {
+        await connect();
+      }
+    }
+    
+    async function connect() {
+      try {
+        port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        
+        writer = port.writable.getWriter();
+        
+        connected = true;
+        document.getElementById('connectBtn').textContent = '✓ Connected - Click to Disconnect';
+        document.getElementById('connectBtn').classList.add('connected');
+        document.getElementById('controls').classList.remove('hidden');
+        
+        log('Connected to ESP32');
+        generateServoCards();
+        applyStoredServoState();
+        readLoop();
+        
+      } catch (err) {
+        log('Error: ' + err.message);
+      }
+    }
+    
+    async function disconnect() {
+      try {
+        if (reader) {
+          await reader.cancel();
+          reader.releaseLock();
+        }
+        if (writer) {
+          writer.releaseLock();
+        }
+        if (port) {
+          await port.close();
+        }
+      } catch (err) {
+        log('Disconnect error: ' + err.message);
+      }
+      
+      connected = false;
+      port = null;
+      reader = null;
+      writer = null;
+      
+      document.getElementById('connectBtn').textContent = '🔌 Connect to ESP32';
+      document.getElementById('connectBtn').classList.remove('connected');
+      document.getElementById('controls').classList.add('hidden');
+      log('Disconnected');
+    }
+    
+    async function readLoop() {
+      const decoder = new TextDecoderStream();
+      port.readable.pipeTo(decoder.writable);
+      reader = decoder.readable.getReader();
+      
+      let buffer = '';
+      
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          
+          buffer += value;
+          
+          let lines = buffer.split('\n');
+          buffer = lines.pop();
+          
+          for (let line of lines) {
+            line = line.trim();
+            
+            // Servo found: FOUND:id
+            if (line.startsWith('FOUND:')) {
+              const id = parseInt(line.substring(6));
+              if (id >= 1 && id <= NUM_SERVOS) {
+                updateServoStatus(id, true);
+                log(`Servo ${id} detected`);
+              }
+            }
+            // Encoder data: E:pos1,pos2,pos3,pos4,pos5,pos6,pos7,pos8
+            else if (line.startsWith('E:')) {
+              const parts = line.substring(2).split(',');
+              for (let i = 0; i < parts.length && i < NUM_SERVOS; i++) {
+                const pos = parseInt(parts[i]);
+                const id = i + 1;
+                
+                if (pos >= 0 && pos <= 1023) {
+                  document.getElementById(`enc${id}`).textContent = pos;
+                  document.getElementById(`deg${id}`).textContent = Math.round(pos * 300 / 1023) + '°';
+                  if (!servoOnline[id]) updateServoStatus(id, true);
+                }
+              }
+            }
+            else if (line === 'SCAN_DONE') {
+              log('Scan complete');
+            }
+            else if (line.length > 0 && !line.startsWith('E:')) {
+              log(line);
+            }
+          }
+        }
+      } catch (err) {
+        if (err.name !== 'TypeError') {
+          log('Read error: ' + err.message);
+        }
+      }
+    }
+    
+    async function sendServo(id, pos) {
+      document.getElementById(`target${id}`).textContent = pos;
+      if (writer && connected) {
+        await writer.write(new TextEncoder().encode(`S${id},${pos}\n`));
+      }
+      saveServoState();
+    }
+    
+    function setServo(id, pos) {
+      document.getElementById(`slider${id}`).value = pos;
+      sendServo(id, pos);
+    }
+    
+    async function setAllServos(pos) {
+      for (let i = 1; i <= NUM_SERVOS; i++) {
+        if (servoOnline[i]) {
+          setServo(i, pos);
+          await new Promise(r => setTimeout(r, 50));
+        }
+      }
+    }
+    
+    async function rescanServos() {
+      for (let i = 1; i <= NUM_SERVOS; i++) {
+        updateServoStatus(i, false);
+      }
+      log('Rescanning servos...');
+      if (writer && connected) {
+        await writer.write(new TextEncoder().encode('SCAN\n'));
+      }
+    }
+    
+    async function changeServoId() {
+      const oldId = document.getElementById('oldId').value;
+      const newId = document.getElementById('newId').value;
+      
+      if (!connected || !writer) {
+        log('⚠️ Not connected! Connect to ESP32 first.');
+        return;
+      }
+      
+      if (oldId === newId) {
+        log('⚠️ Old and new ID are the same!');
+        return;
+      }
+      
+      log(`🔧 Changing servo ID: ${oldId} → ${newId}...`);
+      await writer.write(new TextEncoder().encode(`ID,${oldId},${newId}\n`));
+    }
+    
+    if (!('serial' in navigator)) {
+      document.body.innerHTML = '<h1 style="color:#ff4444;text-align:center;padding:50px;">Web Serial not supported!<br><br>Use Chrome or Edge browser.</h1>';
+    }
+  </script>
+</body>
+</html>

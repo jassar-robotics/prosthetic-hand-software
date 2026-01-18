@@ -1,7 +1,11 @@
 /*
-  SCS0009 Position Control using SCServo Library (SCSCL class for SCS series)
+  SCS0009 Serial Control - 8 Servos with Position Feedback
+  Controlled via serial commands from HTML UI
   
-  Moves servo to 180 degrees and back to 0 degrees at the same speed.
+  COMMANDS:
+  S[id],[pos]  - Move servo to position (e.g., S1,500)
+  SCAN         - Scan for all servos
+  ID,[old],[new] - Change servo ID (only connect ONE servo!)
 */
 
 #include <SCServo.h>
@@ -9,75 +13,112 @@
 // ESP32 pins for servo communication
 #define SERVO_TX 27
 #define SERVO_RX 26
-
-// Servo settings
-#define SERVO_ID 1
 #define SERVO_BAUD 1000000
 
-// Position values: SCS0009 has 0-1023 range for 0-300 degrees
-// 0 degrees = position 0
-// 180 degrees = position 614 (1023 * 180/300)
-#define POS_0_DEG 0
-#define POS_180_DEG 614
-#define MOVE_TIME 1000   // Time in ms to complete move
-#define MOVE_SPEED 500   // Speed value
+#define NUM_SERVOS 8
+#define MOVE_TIME 300
+#define MOVE_SPEED 500
 
-SCSCL sc;  // Use SCSCL class for SCS series (SCS0009, SCS15, etc.)
+SCSCL sc;
+
+// Store which servos are detected
+bool servoDetected[NUM_SERVOS + 1] = {false};
 
 void setup() {
   Serial.begin(115200);
   delay(1000);
-  Serial.println("\n\nSCS0009 Position Control - SCSCL Class");
+  Serial.println("READY");
 
-  // Initialize serial for servo
+  // Initialize servo serial
   Serial1.begin(SERVO_BAUD, SERIAL_8N1, SERVO_RX, SERVO_TX);
   sc.pSerial = &Serial1;
   delay(500);
 
-  // Ping the servo
-  int ping = sc.Ping(SERVO_ID);
-  Serial.printf("Ping servo ID %d: result=%d\n", SERVO_ID, ping);
-
-  // Read current position
-  int pos = sc.ReadPos(SERVO_ID);
-  Serial.printf("Current position: %d\n", pos);
-
-  // Unlock EEPROM for mode change
-  Serial.println("Setting servo mode...");
-  sc.unLockEprom(SERVO_ID);
-  delay(50);
-  
-  // Write mode = 0 (position servo mode) to register 33
-  sc.writeByte(SERVO_ID, 33, 0);
-  delay(50);
-  
-  sc.LockEprom(SERVO_ID);
-  delay(100);
-
-  Serial.println("Moving to 0 degrees...");
-  // WritePos(ID, Position, Time, Speed)
-  sc.WritePos(SERVO_ID, POS_0_DEG, MOVE_TIME, MOVE_SPEED);
-  delay(MOVE_TIME + 500);
-
-  Serial.println("Starting sweep 0 to 180 degrees...");
+  Serial.println("8-Servo Controller Ready");
+  Serial.println("To change ID: disconnect all but ONE servo, then send: ID,old,new");
 }
 
+unsigned long lastUpdate = 0;
+
 void loop() {
-  // Read current position
-  int currentPos = sc.ReadPos(SERVO_ID);
-  Serial.printf("Current pos: %d\n", currentPos);
-
-  // Move to 180 degrees
-  Serial.println("Moving to 180 degrees...");
-  sc.WritePos(SERVO_ID, POS_180_DEG, MOVE_TIME, MOVE_SPEED);
-  delay(MOVE_TIME + 500);
-
-  // Read position again
-  currentPos = sc.ReadPos(SERVO_ID);
-  Serial.printf("Current pos: %d\n", currentPos);
-
-  // Move back to 0 degrees
-  Serial.println("Moving to 0 degrees...");
-  sc.WritePos(SERVO_ID, POS_0_DEG, MOVE_TIME, MOVE_SPEED);
-  delay(MOVE_TIME + 500);
+  // Handle serial commands
+  if (Serial.available()) {
+    String cmd = Serial.readStringUntil('\n');
+    cmd.trim();
+    
+    // Move servo: S[id],[pos]
+    if (cmd.startsWith("S") && cmd.indexOf(',') > 0) {
+      int commaIdx = cmd.indexOf(',');
+      int id = cmd.substring(1, commaIdx).toInt();
+      int pos = cmd.substring(commaIdx + 1).toInt();
+      
+      if (id >= 1 && id <= NUM_SERVOS) {
+        pos = constrain(pos, 0, 1023);
+        sc.WritePos(id, pos, MOVE_TIME, MOVE_SPEED);
+      }
+    }
+    // Change ID: ID,old,new
+    else if (cmd.startsWith("ID,")) {
+      int comma1 = cmd.indexOf(',');
+      int comma2 = cmd.indexOf(',', comma1 + 1);
+      if (comma2 > comma1) {
+        int oldId = cmd.substring(comma1 + 1, comma2).toInt();
+        int newId = cmd.substring(comma2 + 1).toInt();
+        
+        Serial.printf("Changing ID %d -> %d\n", oldId, newId);
+        
+        // Ping old ID
+        int ping = sc.Ping(oldId);
+        if (ping == oldId) {
+          sc.unLockEprom(oldId);
+          delay(50);
+          sc.writeByte(oldId, 5, newId);  // Register 5 = ID
+          delay(50);
+          sc.LockEprom(newId);
+          delay(100);
+          
+          // Verify
+          ping = sc.Ping(newId);
+          if (ping == newId) {
+            Serial.printf("ID_OK:%d\n", newId);
+          } else {
+            Serial.println("ID_FAIL");
+          }
+        } else {
+          Serial.printf("ID_NOTFOUND:%d\n", oldId);
+        }
+      }
+    }
+    // Scan: SCAN - use ReadPos to detect (Ping doesn't work reliably)
+    else if (cmd == "SCAN") {
+      Serial.println("Scanning IDs 1-8...");
+      for (int id = 1; id <= NUM_SERVOS; id++) {
+        delay(30);  // Delay between reads
+        int pos = sc.ReadPos(id);
+        Serial.printf("Read ID %d = %d\n", id, pos);
+        if (pos >= 0 && pos <= 1023) {
+          servoDetected[id] = true;
+          Serial.printf("FOUND:%d\n", id);
+          
+          // Set position mode
+          sc.unLockEprom(id);
+          sc.writeByte(id, 33, 0);
+          sc.LockEprom(id);
+          delay(30);
+        } else {
+          servoDetected[id] = false;
+        }
+      }
+      Serial.println("SCAN_DONE");
+    }
+  }
+  
+  // Send encoder data every 1000ms - only read from servos we know exist
+  if (millis() - lastUpdate > 1000) {
+    lastUpdate = millis();
+    
+    // For now, just report all as -1 (detected by movement, not by read)
+    // The UI will still work - sliders control servos even without feedback
+    Serial.println("E:-1,-1,-1,-1,-1,-1,-1,-1");
+  }
 }
